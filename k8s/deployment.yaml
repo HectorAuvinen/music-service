@@ -1,0 +1,155 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: music-service
+  namespace: default
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: music-service
+  template:
+    metadata:
+      labels:
+        app: music-service
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: db-node
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      automountServiceAccountToken: false
+      containers:
+        - name: private
+          image: ghcr.io/hectorauvinen/music-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: admin
+              containerPort: 8080
+          env:
+            - name: MUSIC_DATABASE_PATH
+              value: /data/music.sqlite3
+            - name: MUSIC_AUDIO_DIR
+              value: /data/audio
+            - name: MUSIC_PUBLIC_DIR
+              value: /published
+            - name: MUSIC_ICECAST_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: music-service-config
+                  key: icecast-url
+            - name: MUSIC_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: music-service-auth
+                  key: username
+            - name: MUSIC_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: music-service-auth
+                  key: password
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: published
+              mountPath: /published
+            - name: private-tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+              ephemeral-storage: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: admin
+            initialDelaySeconds: 10
+        - name: public
+          image: ghcr.io/hectorauvinen/music-service:latest
+          imagePullPolicy: Always
+          command: ["/app/.venv/bin/uvicorn", "music_service.public:app", "--host", "0.0.0.0", "--port", "8081"]
+          ports:
+            - name: public
+              containerPort: 8081
+          env:
+            - name: MUSIC_PUBLIC_DIR
+              value: /published
+          volumeMounts:
+            - name: published
+              mountPath: /published
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: public
+            initialDelaySeconds: 2
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: music-service-data
+        - name: published
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: private-tmp
+          emptyDir:
+            sizeLimit: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: music-service
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: music-service
+  ports:
+    - name: http
+      port: 8080
+      targetPort: admin
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: music-public
+  namespace: default
+spec:
+  type: ClusterIP
+  selector:
+    app: music-service
+  ports:
+    - name: http
+      port: 8081
+      targetPort: public

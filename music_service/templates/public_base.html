@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Bass tabs{% endblock %} | Hector Auvinen</title>
+  <link rel="icon" href="/favicon.svg">
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0d1117; color: #e5e9e7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.7; }
+    nav, main { max-width: 960px; margin: 0 auto; padding: 24px; }
+    header { border-bottom: 1px solid #293633; }
+    nav { display:flex; flex-wrap:wrap; gap:16px; }
+    nav a:first-child { margin-right:auto; font-weight:650; }
+    a { color: #86baa5; text-decoration:none; }
+    a:hover, a:focus-visible { text-decoration:underline; }
+    h1 { font-size:clamp(2rem,4vw,3rem); line-height:1.15; letter-spacing:-.04em; }
+    .muted { color:#98a7a0; }
+    .entry { display:flex; align-items:center; gap:1rem; justify-content:space-between; border-bottom:1px solid #293633; padding:16px 0; }
+    .entry h2, .entry p { margin:0; }
+    .entry h2 { font-size:1.15rem; }
+    pre { overflow-x:auto; background:#161e20; border:1px solid #293633; border-radius:10px; padding:20px; font: .95rem/1.6 ui-monospace, monospace; white-space:pre; }
+    article { max-width:740px; }
+  </style>
+</head>
+<body>
+  <header><nav aria-label="Main navigation"><a href="/">Hector Auvinen</a><a href="/projects/">Projects</a><a href="/notes/">Notes</a><a href="/music/" aria-current="page">Music</a></nav></header>
+  <main>{% block main %}{% endblock %}</main>
+</body>
+</html>

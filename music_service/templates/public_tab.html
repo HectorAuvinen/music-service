@@ -1,0 +1,10 @@
+{% extends "public_base.html" %}
+{% block title %}{{ song.title }} – Bass tab{% endblock %}
+{% block main %}
+<article>
+  <a href="/music/">← All bass tabs</a>
+  <h1>{{ song.title }}</h1>
+  <p class="muted">{{ song.artist }}</p>
+  <pre>{{ song.bass_tab }}</pre>
+</article>
+{% endblock %}

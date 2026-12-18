@@ -1,0 +1,12 @@
+{% extends "public_base.html" %}
+{% block main %}
+<h1>Bass tabs</h1>
+{% for song in songs %}
+  <a class="entry" href="/music/{{ song.id }}/">
+    <div><h2>{{ song.title }}</h2><p class="muted">{{ song.artist }}</p></div>
+    <span aria-hidden="true">→</span>
+  </a>
+{% else %}
+<p class="muted">No tabs published yet.</p>
+{% endfor %}
+{% endblock %}

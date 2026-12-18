@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Music Library{% endblock %}</title>
+    <style>
+      :root { color-scheme: dark; background: #171a17; color: #f4f0e6; }
+      * { box-sizing: border-box; }
+      body { font: 1rem/1.5 "Instrument Sans", system-ui, sans-serif; margin: 0 auto; max-width: 62rem; padding: 1.5rem; }
+      nav { display: flex; gap: 1.25rem; padding-bottom: .75rem; border-bottom: 1px solid #444c41; }
+      a { color: #d9e9a7; }
+      h1 { font-size: 2rem; margin: 1.25rem 0 .25rem; }
+      h2 { font-size: 1.25rem; margin: 0 0 .75rem; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+      section { background: #222722; border: 1px solid #444c41; border-radius: .75rem; padding: 1rem; }
+      form { display: grid; gap: .75rem; }
+      label { display: grid; gap: .25rem; }
+      input, textarea, button { font: inherit; border: 1px solid #687061; border-radius: .4rem; padding: .55rem .65rem; }
+      input, textarea { width: 100%; background: #191d19; color: inherit; }
+      textarea { font-family: "IBM Plex Mono", ui-monospace, monospace; resize: vertical; white-space: pre; }
+      button { justify-self: start; background: #d9e9a7; color: #171a17; font-weight: 600; cursor: pointer; }
+      button.secondary { background: transparent; color: inherit; }
+      button.danger { background: #e7aaa5; color: #281716; }
+      .song-heading, .actions, .inline { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+      .song-heading { justify-content: space-between; }
+      .status { color: #d9e9a7; }
+      .spaced { margin-top: .75rem; }
+      .check { display: flex; align-items: start; gap: .5rem; }
+      .check input { width: auto; margin: .35rem 0 0; }
+      select { font: inherit; background: #191d19; color: inherit; padding: .3rem; }
+      .tab-preview { max-height: 28rem; overflow: auto; position: relative; margin-top: 1rem; }
+      pre { font-family: ui-monospace, monospace; overflow-x: auto; white-space: pre; margin: .5rem 0; }
+      .tab-section { padding: .65rem; border: 1px solid transparent; border-radius: .4rem; }
+      .active-tab { border-color: #d9e9a7; background: #2f3b2b; }
+      .timestamp { background: transparent; color: #d9e9a7; padding: .25rem .4rem; font-size: .85rem; }
+      .example { color: #c2cabb; font-size: .85rem; }
+      audio { display: block; width: 100%; margin-top: .35rem; }
+      li + li { margin-top: .65rem; }
+      .muted { color: #c2cabb; }
+      .recordings { list-style: none; padding: 0; margin-bottom: 0; }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Main">
+      <a href="{{ url_for('home') }}">Library</a>
+      <a href="{{ url_for('swagger_ui_html') }}">API docs</a>
+    </nav>
+    <main>{% block main %}{% endblock %}</main>
+  </body>
+</html>

@@ -1,0 +1,16 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+data
+audio
+published
+backups
+*.sqlite*
+*.db
+*.db-*
+*.wav
+*.mp3
+*.zip
+.env*
+secrets

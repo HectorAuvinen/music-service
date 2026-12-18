@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block main %}
+  <h1>Music Library</h1>
+  <div class="grid">
+    <section>
+      <h2>Songs</h2>
+      <ul>
+        {% for song in songs %}
+          <li>
+            <a href="{{ url_for('practice', song_id=song.id) }}">{{ song.title }}</a>
+            <span class="muted">{{ song.artist }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+    <section>
+      <h2>Add a song</h2>
+      <form action="{{ url_for('add_from_page') }}" method="post">
+        <label>Title <input name="title" required maxlength="{{ title_limit }}"></label>
+        <label>Artist <input name="artist" maxlength="{{ artist_limit }}"></label>
+        <button type="submit">Add song</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}
