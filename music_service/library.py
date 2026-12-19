@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from .models import Recording, Song, SongInput, Track
+from .score import TabScore, score_to_ascii
 
 SCHEMA = """
 BEGIN;
@@ -13,6 +14,11 @@ CREATE TABLE IF NOT EXISTS songs (
     title TEXT NOT NULL,
     artist TEXT NOT NULL,
     bass_tab TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scores (
+    song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+    score_json TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS recordings (
@@ -94,11 +100,38 @@ class MusicLibrary:
 
     def update_song(self, song_id: int, song: SongInput) -> Song:
         with self._connect() as connection:
+            current = required_row(connection.execute(
+                "SELECT bass_tab FROM songs WHERE id = ?", (song_id,)), "Song")
+            if current["bass_tab"] != song.bass_tab:
+                connection.execute("DELETE FROM scores WHERE song_id = ?", (song_id,))
             cursor = connection.execute(
                 "UPDATE songs SET title = ?, artist = ?, bass_tab = ? WHERE id = ? RETURNING *",
                 (song.title, song.artist, song.bass_tab, song_id),
             )
             return Song.model_validate(dict(required_row(cursor, "Song")))
+
+    def score(self, song_id: int) -> TabScore | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT score_json FROM scores WHERE song_id = ?", (song_id,)).fetchone()
+            return TabScore.model_validate_json(row["score_json"]) if row else None
+
+    def save_score(self, song_id: int, score: TabScore) -> None:
+        with self._connect() as connection:
+            required_row(connection.execute(
+                "UPDATE songs SET bass_tab = ? WHERE id = ? RETURNING id",
+                (score_to_ascii(score), song_id)), "Song")
+            connection.execute(
+                """INSERT INTO scores (song_id, score_json) VALUES (?, ?)
+                ON CONFLICT(song_id) DO UPDATE SET score_json=excluded.score_json""",
+                (song_id, score.model_dump_json()),
+            )
+
+    def update_metadata(self, song_id: int, title: str, artist: str) -> None:
+        with self._connect() as connection:
+            required_row(connection.execute(
+                "UPDATE songs SET title = ?, artist = ? WHERE id = ? RETURNING id",
+                (title, artist, song_id)), "Song")
 
     def delete_song(self, song_id: int) -> None:
         with self._connect() as connection:

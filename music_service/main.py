@@ -11,7 +11,9 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from pydantic import HttpUrl
+from pydantic import HttpUrl, ValidationError
+
+from .score import TabScore
 
 from .audio import AudioStore, AudioTooLarge, InvalidAudio
 from .publication import static_tab, write_snapshot
@@ -23,6 +25,8 @@ from .models import (
     MAX_CLIP_SECONDS,
     TAB_LIMIT,
     TITLE_LIMIT,
+    Title,
+    Artist,
     CaptureInput,
     Recording,
     PublishInput,
@@ -208,9 +212,11 @@ def create_app(
     @app.get("/songs/{song_id}", response_class=HTMLResponse, include_in_schema=False)
     def practice(request: Request, song_id: ResourceId) -> Response:
         song = library.song(song_id)
+        score = library.score(song_id)
         return templates.TemplateResponse(
             request, "practice.html", {
                 "song": song, "recordings": library.recordings(song_id),
+                "score": score.model_dump(mode="json") if score else None,
                 "track": library.track(song_id), "publication": library.publication(song_id),
             }
         )
@@ -225,6 +231,23 @@ def create_app(
     @app.post("/songs/{song_id}", include_in_schema=False)
     def edit_from_page(song_id: ResourceId, body: Annotated[SongInput, Form()]) -> RedirectResponse:
         replace_song(song_id, body)
+        return to_practice(song_id)
+
+    @app.post("/songs/{song_id}/metadata", include_in_schema=False)
+    def edit_metadata(song_id: ResourceId, title: Annotated[Title, Form()],
+                      artist: Annotated[Artist, Form()] = "") -> RedirectResponse:
+        with lock:
+            library.update_metadata(song_id, title, artist)
+        return to_practice(song_id)
+
+    @app.post("/songs/{song_id}/score", include_in_schema=False)
+    def save_score_from_page(song_id: ResourceId, score_json: Annotated[str, Form(max_length=2_000_000)]) -> RedirectResponse:
+        try:
+            score = TabScore.model_validate_json(score_json)
+        except ValidationError as error:
+            raise HTTPException(422, "Invalid tablature: " + error.errors()[0]["msg"]) from error
+        with lock:
+            library.save_score(song_id, score)
         return to_practice(song_id)
 
     @app.post("/songs/{song_id}/record", include_in_schema=False)

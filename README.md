@@ -1,6 +1,6 @@
 # Music Service
 
-A self-hosted bass practice library and read-only public tab collection. Upload private MP3/WAV tracks, edit songs and tablature, follow timestamped sections during playback, and optionally publish a snapshot of a tab. Originally built for recording clips from an Icecast turntable stream; existing song and clip data remain compatible.
+A self-hosted bass practice library and read-only public tab collection. Upload private MP3/WAV tracks, edit songs and tablature, play along with a synchronized visual score, and optionally publish a snapshot of a tab. Originally built for recording clips from an Icecast turntable stream; existing song and clip data remain compatible.
 
 ## Architecture
 
@@ -33,27 +33,15 @@ Open http://127.0.0.1:8081/music/ to see only published tabs.
 
 ## Practice workflow
 
-1. Add a song with title and artist.
-2. Upload an MP3 or WAV (up to 100 MiB) and enter your bass tab.
-3. Save the song. Untimed ASCII tablature is supported.
-4. Insert time markers on their own lines to synchronize sections. While the audio plays, use **Insert current time** to create markers. Click a timestamp to seek; adjust playback speed as needed.
-5. The public tab is optional. Only click **Publish saved tab** if you have the right to publish it. Editing a song doesn't automatically change the published snapshot. Publish saved changes explicitly or unpublish it.
+1. Add a song with title and artist, then optionally upload your private MP3/WAV (up to 100 MiB).
+2. Choose 4, 5 or 6 strings, set tuning, tempo, beats per bar, subdivision and the audio start offset.
+3. Click a string/subdivision and enter a fret (0–24 or x). Use arrow keys, Enter, Delete, the fret palette and the note-length selector. Navigate or add bars, and undo edits.
+4. Save the score. Play the uploaded song with a following playhead, or select **Bass tabs** for a locally synthesized bass guide. Change speed, seek by clicking a beat, or loop the selected bar. No external API or audio sample is used.
+5. The public tab is optional. Only publish if you have permission to publish it. The public renderer receives static text, never private audio or score editing controls. Existing publications change only when explicitly republished.
 
-Example (an original exercise, not a transcription):
+Scores use a fixed-tempo grid with a configurable offset, rather than automatically detecting rhythm or transcribing audio. For existing ASCII tabs, open **Import or edit plain text tab**, choose matching tuning, then import aligned fret/dash notation. Import maps character positions to subdivisions (review the timing before saving). Legacy timestamped ASCII tabs still work in the plain-text preview.
 
-    [00:00.000]
-    G|--------|
-    D|--------|
-    A|--2-----|
-    E|--------|
-
-    [00:08.500]
-    G|--------|
-    D|--------|
-    A|--------|
-    E|--3-----|
-
-The player highlights the latest timestamped block. Timing is entered manually; the service doesn't attempt to infer bass notes or beat alignment automatically. Vinyl capture remains available for short, private clips.
+Vinyl capture remains available for short, private clips. Existing databases migrate automatically on application startup; the new score table is additive.
 
 ## API
 

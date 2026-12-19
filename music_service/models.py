@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 TITLE_LIMIT = 200
 ARTIST_LIMIT = 200
-TAB_LIMIT = 20_000
+TAB_LIMIT = 120_000
 MAX_CLIP_SECONDS = 30
 DEFAULT_CLIP_SECONDS = 10
 

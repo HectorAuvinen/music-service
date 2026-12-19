@@ -5,48 +5,77 @@
     <div><h1>{{ song.title }}</h1><p class="muted">{{ song.artist }}</p></div>
     {% if publication %}<span class="status">Published tab</span>{% endif %}
   </header>
+  <link rel="stylesheet" href="{{ url_for('static', path='score-editor.css') }}">
+  <section class="score-workspace" id="score-editor">
+    <div class="score-title"><h2>Bass tablature</h2><span id="save-status" role="status" class="muted">{{ "Saved" if score else "New score" }}</span></div>
+    {% if track %}
+    <audio id="song-player" controls preload="metadata" src="{{ url_for('track_audio', song_id=song.id) }}"></audio>
+    {% endif %}
+    <div class="transport">
+      <button type="button" id="score-play">▶ Play</button>
+      <button type="button" id="score-stop" class="secondary">■ Stop</button>
+      <label class="inline">Source <select id="play-source">{% if track %}<option value="audio">Song + tabs</option>{% endif %}<option value="score">Bass tabs</option></select></label>
+      <label class="inline">Speed <select id="playback-speed"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select></label>
+      <label class="check compact"><input type="checkbox" id="play-tones">Bass tone</label>
+      <label class="check compact"><input type="checkbox" id="loop-bar">Loop bar</label>
+      <output id="score-clock" class="muted">0:00</output>
+    </div>
+    <div class="score-settings">
+      <label>Strings <select id="string-count"><option>4</option><option>5</option><option>6</option></select></label>
+      <label>Tempo (BPM)<input id="score-bpm" type="number" min="20" max="300" step=".1"></label>
+      <label>Beats / bar <input id="score-beats" type="number" min="2" max="12"></label>
+      <label>Grid <select id="score-subdivision"><option value="1">Quarter</option><option value="2">Eighth</option><option value="4">Sixteenth</option><option value="8">32nd</option></select></label>
+      <label>Bars <input id="score-bars" type="number" min="1" max="256"></label>
+      <label>Audio start (s) <input id="score-offset" type="number" min="0" max="600" step=".01"></label>
+      {% if track %}<button type="button" id="set-offset" class="secondary">Use audio time</button>{% endif %}
+    </div>
+    <div class="tuning-row" id="tuning-row" aria-label="String tuning"></div>
+    <div class="score-toolbar">
+      <div class="actions">
+        <button type="button" class="secondary" id="prev-bar" aria-label="Previous bar">←</button>
+        <span id="bar-label"></span>
+        <button type="button" class="secondary" id="next-bar" aria-label="Next bar">→</button>
+        <button type="button" class="secondary" id="add-bar">+ Bar</button>
+        <label class="inline">Go to bar <input id="jump-bar" type="number" min="1"></label>
+      </div>
+      <button type="button" class="secondary" id="undo-note">Undo</button>
+    </div>
+    <div class="tab-scroll" id="score-scroll"><div class="score-grid" id="score-grid" aria-label="Bass note grid"></div></div>
+    <div class="note-tools">
+      <label class="inline">Length <select id="note-length"></select></label>
+      <span id="cursor-label" class="muted"></span>
+      <div id="fret-buttons" class="fret-buttons" aria-label="Fret selection"></div>
+    </div>
+    <p class="muted editor-help">Select a string and subdivision, then type a fret (0–24), or use the fret buttons. Arrow keys move; Enter advances; Delete clears. Click a beat to seek.</p>
+    <form method="post" action="{{ url_for('save_score_from_page', song_id=song.id) }}" id="score-form">
+      <input type="hidden" name="score_json" id="score-json">
+      <button type="submit" id="save-score">Save tab</button>
+    </form>
+    <script type="application/json" id="score-data">{{ score | tojson }}</script>
+  </section>
   <div class="grid practice-grid">
     <section>
-      <h2>Practice</h2>
-      {% if track %}
-      <p class="muted">{{ track.filename }}</p>
-      <audio id="song-player" controls preload="metadata" src="{{ url_for('track_audio', song_id=song.id) }}"></audio>
-      <label class="inline">Playback speed
-        <select id="playback-speed">
-          <option value=".5">0.5×</option><option value=".75">0.75×</option>
-          <option value="1" selected>1×</option><option value="1.25">1.25×</option>
-        </select>
-      </label>
-      {% else %}
-      <p class="muted">Upload a song to enable playback and timed tabs.</p>
-      {% endif %}
-      <div id="tab-preview" class="tab-preview" tabindex="0" aria-label="Bass tab playback"></div>
-      <p class="muted">Click a timestamp to seek. The active section follows the player.</p>
-    </section>
-    <section>
-      <h2>Song &amp; bass tab</h2>
-      <form action="{{ url_for('edit_from_page', song_id=song.id) }}" method="post">
+      <h2>Song details</h2>
+      <form method="post" action="{{ url_for('edit_metadata', song_id=song.id) }}">
         <label>Title <input name="title" value="{{ song.title }}" required maxlength="{{ title_limit }}"></label>
         <label>Artist <input name="artist" value="{{ song.artist }}" maxlength="{{ artist_limit }}"></label>
-        <label>Bass tab
-          <textarea id="bass-tab" name="bass_tab" rows="12" maxlength="{{ tab_limit }}" spellcheck="false">{{ "\n" ~ song.bass_tab }}</textarea>
-        </label>
-        <div class="actions">
-          <button type="submit">Save song</button>
-          {% if track %}<button type="button" class="secondary" id="insert-time">Insert current time</button>{% endif %}
-        </div>
+        <button type="submit">Save details</button>
       </form>
-      <p class="muted">Use a timestamp on its own line, then a block of tab. For example:</p>
-      <pre class="example">[00:00.000]
-G|--------|
-D|--------|
-A|--2-----|
-E|--------|
-[00:08.500]
-G|--------|
-D|--------|
-A|--------|
-E|--3-----|</pre>
+      <details class="spaced">
+        <summary>Import or edit plain text tab</summary>
+        <p class="muted">Import aligned ASCII into the grid, then check its timing. Existing text remains unchanged until saved.</p>
+        <form action="{{ url_for('edit_from_page', song_id=song.id) }}" method="post" id="legacy-form">
+          <input type="hidden" name="title" value="{{ song.title }}">
+          <input type="hidden" name="artist" value="{{ song.artist }}">
+          <label>Text tab <textarea id="bass-tab" name="bass_tab" rows="8" maxlength="{{ tab_limit }}" spellcheck="false">{{ "\n" ~ song.bass_tab }}</textarea></label>
+          <div class="actions">
+            <button type="button" id="import-tab">Import to grid</button>
+            <button type="submit" class="secondary">Save as plain text</button>
+            {% if track %}<button type="button" class="secondary" id="insert-time">Insert current time</button>{% endif %}
+          </div>
+        </form>
+        <div id="tab-preview" class="tab-preview" tabindex="0" aria-label="Legacy bass tab playback"></div>
+      </details>
     </section>
     <section>
       <h2>Private audio</h2>
@@ -111,4 +140,5 @@ E|--3-----|</pre>
     </section>
   </div>
   <script type="module" src="{{ url_for('static', path='practice.js') }}"></script>
+  <script type="module" src="{{ url_for('static', path='score-editor.js') }}"></script>
 {% endblock %}

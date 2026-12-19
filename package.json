@@ -2,5 +2,5 @@
   "name": "music-service-browser-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/test_tabs.mjs" }
+  "scripts": { "test": "node --test tests/*.mjs" }
 }
