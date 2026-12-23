@@ -44,6 +44,12 @@ spec:
                 configMapKeyRef:
                   name: music-service-config
                   key: icecast-url
+            - name: MUSIC_CAPTURE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: music-service-config
+                  key: capture-url
+                  optional: true
             - name: MUSIC_ADMIN_USER
               valueFrom:
                 secretKeyRef:
