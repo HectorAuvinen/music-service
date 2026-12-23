@@ -151,3 +151,7 @@ After updating the repository, pushing to main and waiting for CI/GHCR:
     sudo k3s kubectl rollout status deployment/music-service
 
 For future releases, use specific image tags/digests when you need deterministic rollback. Back up /data before changes to the database schema.
+
+## Audio sessions
+
+The private Swagger UI exposes POST /api/audio/sessions to start recording with title and artist, POST /api/audio/sessions/stop to finish, GET /api/audio/sessions to list, GET /api/audio/sessions/{session_id}/audio to download FLAC, and POST /api/audio/sessions/{session_id}/samples to export WAV using start and duration in seconds. Masters and samples reside on the existing PVC under /data/sessions. One capture at a time, maximum four hours. Check disk space before recording. FLAC preserves the decoded input; MP3 input is not lossless. The optional capture-url ConfigMap key selects a separate HTTP lossless source without changing the existing practice recorder. After connecting the USB turntable to the Ubuntu capture host, inspect its supported ALSA formats with arecord -l and arecord --dump-hw-params using the selected device. Configure a compatible lossless HTTP source before setting capture-url and restarting the deployment. Never expose the private API publicly.
