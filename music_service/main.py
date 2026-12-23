@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import HttpUrl, ValidationError
 
 from .score import TabScore
+from .sessions import Sessions, session_router
 
 from .audio import AudioStore, AudioTooLarge, InvalidAudio
 from .publication import static_tab, write_snapshot
@@ -53,6 +54,7 @@ def create_app(
     audio = AudioStore(audio_dir or database_path.parent / "audio")
     published = public_dir or database_path.parent / "published"
     lock = RLock()
+    sessions = Sessions(database_path.parent / "sessions", HttpUrl(environ.get("MUSIC_CAPTURE_URL") or environ.get("MUSIC_ICECAST_URL", "http://bean:8000/live.mp3")))
 
     def refresh_publications() -> None:
         write_snapshot(published, library.publications())
@@ -70,9 +72,14 @@ def create_app(
         library.initialize()
         audio.initialize()
         refresh_publications()
-        yield
+        sessions.initialize()
+        try:
+            yield
+        finally:
+            sessions.close()
 
     app = FastAPI(title="Music Service", lifespan=lifespan)
+    app.include_router(session_router(sessions))
     app.add_middleware(PrivateAccess, username=admin_user, password=admin_password)
     app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
 
