@@ -50,6 +50,8 @@ spec:
                   name: music-service-config
                   key: capture-url
                   optional: true
+            - name: AUTOMATIC_RECORDING
+              value: "true"
             - name: MUSIC_ADMIN_USER
               valueFrom:
                 secretKeyRef:
