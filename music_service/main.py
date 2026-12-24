@@ -15,6 +15,7 @@ from pydantic import HttpUrl, ValidationError
 
 from .score import TabScore
 from .sessions import Sessions, session_router
+from .automatic import AutomaticRecorder
 
 from .audio import AudioStore, AudioTooLarge, InvalidAudio
 from .publication import static_tab, write_snapshot
@@ -56,6 +57,13 @@ def create_app(
     lock = RLock()
     sessions = Sessions(database_path.parent / "sessions", HttpUrl(environ.get("MUSIC_CAPTURE_URL") or environ.get("MUSIC_ICECAST_URL", "http://bean:8000/live.mp3")))
 
+    automatic = AutomaticRecorder(
+        sessions,
+        threshold=float(environ.get("RECORDING_START_THRESHOLD_DB", "-45")),
+        start_seconds=float(environ.get("RECORDING_START_DELAY_SECONDS", "2")),
+        stop_seconds=float(environ.get("RECORDING_STOP_DELAY_SECONDS", "20")),
+    ) if environ.get("AUTOMATIC_RECORDING", "false").lower() == "true" else None
+
     def refresh_publications() -> None:
         write_snapshot(published, library.publications())
     templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
@@ -73,9 +81,13 @@ def create_app(
         audio.initialize()
         refresh_publications()
         sessions.initialize()
+        if automatic:
+            automatic.start()
         try:
             yield
         finally:
+            if automatic:
+                automatic.close()
             sessions.close()
 
     app = FastAPI(title="Music Service", lifespan=lifespan)
