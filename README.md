@@ -72,3 +72,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for repo creation, GHCR, database migration, 
 - Private uploads are checked for allowed extensions and matching audio headers, saved under generated names, and size-limited. They are never executed. Use properly encoded files from lawful sources.
 - The project does not provide any copyrighted songs or song transcriptions. Publication requires an explicit rights confirmation. Keep any tab private when permission to publish it is uncertain.
 - A public repository is a source-code showcase, not a publication of your media library. Make backups of your persistent data; node-local storage is not a backup.
+
+## Automatic recording
+
+Set `AUTOMATIC_RECORDING=true` on the private service to monitor the configured capture URL and automatically start a session after two seconds above -45 dBFS, stopping after twenty seconds below it. Configure `RECORDING_START_THRESHOLD_DB`, `RECORDING_START_DELAY_SECONDS` and `RECORDING_STOP_DELAY_SECONDS` to tune detection. Disabled by default. Manual sessions take precedence while active. Automatic sessions use the existing FLAC storage and sample API. The monitor opens a separate low-rate decoded stream; recording starts after detection (no pre-roll). A lossy source remains lossy.
