@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Recordings · Music Library{% endblock %}
+{% block main %}
+<h1>Recordings</h1>
+{% if not sessions %}
+<p class="muted">No recording sessions yet.</p>
+{% endif %}
+<div class="grid">
+  {% for session in sessions %}
+  <section>
+    <div class="song-heading">
+      <h2>{{ session.title }}</h2>
+      <span class="status">{% if session.active %}Recording{% elif session.has_audio %}Saved{% else %}No audio{% endif %}</span>
+    </div>
+    <p class="muted">{{ session.created_at }} · {{ session.id }}</p>
+    <form method="post" action="{{ url_for('edit_session_metadata', session_id=session.id) }}">
+      <label>Title <input name="title" value="{{ session.title }}" maxlength="200" required></label>
+      <label>Artist <input name="artist" value="{{ session.artist }}" maxlength="200"></label>
+      <label>Album <input name="album" value="{{ session.album }}" maxlength="200"></label>
+      <label>Side <input name="side" value="{{ session.side }}" maxlength="32" placeholder="A"></label>
+      <div class="actions">
+        <button type="submit">Save metadata</button>
+        {% if session.has_audio and not session.active %}
+        <a href="{{ url_for('download', session_id=session.id) }}">Download FLAC</a>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
