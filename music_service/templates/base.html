@@ -44,6 +44,7 @@
   <body>
     <nav aria-label="Main">
       <a href="{{ url_for('home') }}">Library</a>
+      <a href="{{ url_for('recording_sessions') }}">Recordings</a>
       <a href="{{ url_for('swagger_ui_html') }}">API docs</a>
     </nav>
     <main>{% block main %}{% endblock %}</main>
