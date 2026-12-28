@@ -1,6 +1,7 @@
 """Private recording sessions, independent of the song practice library."""
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import RLock
 from uuid import UUID, uuid4
@@ -13,6 +14,8 @@ from pydantic import BaseModel, Field, HttpUrl
 class SessionInput(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     artist: str = Field(default="", max_length=200)
+    album: str = Field(default="", max_length=200)
+    side: str = Field(default="", max_length=32)
 
 
 class SampleInput(BaseModel):
@@ -44,7 +47,8 @@ class Sessions:
             session_id = uuid4()
             path = self.root / str(session_id)
             path.mkdir()
-            metadata = {"id": str(session_id), **body.model_dump(), "source": str(self.source)}
+            metadata = {"id": str(session_id), **body.model_dump(), "source": str(self.source),
+                        "created_at": datetime.now(timezone.utc).isoformat()}
             (path / "metadata.json").write_text(json.dumps(metadata))
             with (path / "capture.log").open("wb") as log:
                 try:
@@ -84,16 +88,45 @@ class Sessions:
             if self.active is not None:
                 self.stop()
 
+    def _metadata(self, path: Path):
+        metadata_path = path / "metadata.json"
+        metadata = json.loads(metadata_path.read_text())
+        metadata.setdefault("album", "")
+        metadata.setdefault("side", "")
+        metadata.setdefault("created_at", datetime.fromtimestamp(
+            metadata_path.stat().st_mtime, timezone.utc
+        ).isoformat())
+        return metadata
+
+    def _describe(self, path: Path):
+        audio = path / "master.flac"
+        return {
+            **self._metadata(path),
+            "active": bool(self.active and str(self.active[0]) == path.name
+                           and self.active[1].poll() is None),
+            "has_audio": audio.is_file() and audio.stat().st_size > 0,
+        }
+
+    def get(self, session_id: UUID):
+        with self.lock:
+            return self._describe(self.directory(session_id))
+
+    def update(self, session_id: UUID, body: SessionInput):
+        with self.lock:
+            directory = self.directory(session_id)
+            metadata = self._metadata(directory)
+            metadata.update(body.model_dump())
+            target = directory / "metadata.json"
+            temporary = directory / "metadata.tmp"
+            temporary.write_text(json.dumps(metadata, ensure_ascii=False))
+            temporary.replace(target)
+            return self._describe(directory)
+
     def list(self):
         self.initialize()
         with self.lock:
-            return [
-                {**json.loads(p.read_text()), "active": bool(
-                    self.active and str(self.active[0]) == p.parent.name
-                    and self.active[1].poll() is None
-                )}
-                for p in sorted(self.root.glob("*/metadata.json"))
-            ]
+            sessions = [self._describe(p.parent) for p in self.root.glob("*/metadata.json")]
+            return sorted(sessions, key=lambda session: session["created_at"], reverse=True)
 
     def master(self, session_id: UUID):
         path = self.directory(session_id) / "master.flac"
@@ -125,6 +158,9 @@ def session_router(store: Sessions):
     router.add_api_route("", store.list, methods=["GET"])
     router.add_api_route("", store.start, methods=["POST"], status_code=201)
     router.add_api_route("/stop", store.stop, methods=["POST"])
+
+    router.add_api_route("/{session_id}", store.get, methods=["GET"])
+    router.add_api_route("/{session_id}", store.update, methods=["PUT"])
 
     @router.get("/{session_id}/audio")
     def download(session_id: UUID):

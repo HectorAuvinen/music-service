@@ -5,6 +5,7 @@ from os import environ
 from pathlib import Path
 from threading import RLock
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi import Path as PathParam
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import HttpUrl, ValidationError
 
 from .score import TabScore
-from .sessions import Sessions, session_router
+from .sessions import SessionInput, Sessions, session_router
 from .automatic import AutomaticRecorder
 
 from .audio import AudioStore, AudioTooLarge, InvalidAudio
@@ -227,6 +228,15 @@ def create_app(
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def home(request: Request) -> Response:
         return templates.TemplateResponse(request, "home.html", {"songs": library.songs()})
+
+    @app.get("/recordings", response_class=HTMLResponse, include_in_schema=False)
+    def recording_sessions(request: Request) -> Response:
+        return templates.TemplateResponse(request, "sessions.html", {"sessions": sessions.list()})
+
+    @app.post("/recordings/{session_id}/metadata", include_in_schema=False)
+    def edit_session_metadata(session_id: UUID, body: Annotated[SessionInput, Form()]) -> RedirectResponse:
+        sessions.update(session_id, body)
+        return RedirectResponse(app.url_path_for("recording_sessions"), status_code=303)
 
     @app.get("/songs/{song_id}", response_class=HTMLResponse, include_in_schema=False)
     def practice(request: Request, song_id: ResourceId) -> Response:
