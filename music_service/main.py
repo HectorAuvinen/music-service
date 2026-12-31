@@ -98,7 +98,8 @@ def create_app(
 
     @app.get("/healthz", include_in_schema=False)
     def health() -> Response:
-        return Response(status_code=503 if admin_password == "" else 200)
+        healthy = admin_password != "" and (automatic is None or automatic.thread.is_alive())
+        return Response(status_code=200 if healthy else 503)
 
     @app.exception_handler(InvalidAudio)
     async def invalid_audio(_: Request, error: InvalidAudio) -> JSONResponse:
