@@ -1,8 +1,12 @@
 import math
+import os
 import unittest
 from array import array
+from threading import Event, RLock
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
-from music_service.automatic import SignalDetector, level_db
+from music_service.automatic import AutomaticRecorder, SignalDetector, level_db, read_window, WINDOW
 
 
 class AutomaticRecordingTests(unittest.TestCase):
@@ -32,3 +36,61 @@ class AutomaticRecordingTests(unittest.TestCase):
         detector.observe(-80, False)
         for _ in range(7):
             self.assertIsNone(detector.observe(-10, False))
+
+
+    def test_monitor_read_times_out_on_stalled_pipe(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb") as stream:
+            try:
+                os.write(writer, b"partial")
+                with self.assertRaises(TimeoutError):
+                    read_window(stream, Event(), timeout=0.05)
+            finally:
+                os.close(writer)
+
+    def test_monitor_read_returns_full_window(self):
+        reader, writer = os.pipe()
+        pcm = bytes(WINDOW * 2)
+        with os.fdopen(reader, "rb") as stream:
+            try:
+                os.write(writer, pcm)
+                self.assertEqual(read_window(stream, Event()), pcm)
+            finally:
+                os.close(writer)
+
+    def test_monitor_read_honors_shutdown(self):
+        reader, writer = os.pipe()
+        shutdown = Event()
+        shutdown.set()
+        with os.fdopen(reader, "rb") as stream:
+            try:
+                self.assertEqual(read_window(stream, shutdown), b"")
+            finally:
+                os.close(writer)
+
+    def test_worker_reconnects_after_timeout_and_cleanup_failure(self):
+        sessions = SimpleNamespace(lock=RLock(), active=None, source="http://example.test/live")
+        recorder = AutomaticRecorder(sessions)
+        first, second = Mock(), Mock()
+        first.poll.return_value = None
+        first.wait.side_effect = OSError("cleanup failed")
+        second.poll.return_value = None
+
+        def read_again(*args):
+            if read.call_count == 1:
+                raise TimeoutError("PCM stalled")
+            recorder.shutdown.set()
+            return b""
+
+        with (
+            patch("music_service.automatic.subprocess.Popen", side_effect=[first, second]) as popen,
+            patch("music_service.automatic.read_window", side_effect=read_again) as read,
+            patch.object(recorder.shutdown, "wait", return_value=False),
+            self.assertLogs("music_service.automatic", level="ERROR"),
+        ):
+            recorder.run()
+        self.assertEqual(popen.call_count, 2)
+        first.kill.assert_called_once()
+        first.stdout.close.assert_called_once()
+        second.kill.assert_called_once()
+        second.stdout.close.assert_called_once()
