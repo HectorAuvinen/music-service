@@ -5,6 +5,7 @@ import os
 import select
 import subprocess
 from array import array
+from collections import deque
 from datetime import datetime, timezone
 from threading import Event, Thread
 from time import monotonic
@@ -12,8 +13,9 @@ from time import monotonic
 from .sessions import SessionInput
 
 logger = logging.getLogger(__name__)
-RATE = 8000
+RATE = 44100
 WINDOW = RATE // 4
+WINDOW_BYTES = WINDOW * 2 * 4
 PCM_TIMEOUT = 15
 RETRY_DELAY = 3
 
@@ -44,18 +46,18 @@ class SignalDetector:
 
 
 def level_db(pcm):
-    samples = array("h", pcm)
+    samples = array("i", pcm)
     if not samples:
         return -math.inf
     power = sum(value * value for value in samples) / len(samples)
-    return 10 * math.log10(power / 32768**2) if power else -math.inf
+    return 10 * math.log10(power / (2**31)**2) if power else -math.inf
 
 
 def read_window(stream, shutdown, timeout=PCM_TIMEOUT):
     """Read one PCM window, even if FFmpeg stalls without exiting."""
     deadline = monotonic() + timeout
     pcm = bytearray()
-    while len(pcm) < WINDOW * 2:
+    while len(pcm) < WINDOW_BYTES:
         if shutdown.is_set():
             return b""
         remaining = deadline - monotonic()
@@ -64,7 +66,7 @@ def read_window(stream, shutdown, timeout=PCM_TIMEOUT):
         readable, _, _ = select.select([stream], [], [], min(remaining, 0.25))
         if not readable:
             continue
-        chunk = os.read(stream.fileno(), WINDOW * 2 - len(pcm))
+        chunk = os.read(stream.fileno(), WINDOW_BYTES - len(pcm))
         if not chunk:
             break
         pcm.extend(chunk)
@@ -99,31 +101,46 @@ class AutomaticRecorder:
             process = None
             try:
                 detector = SignalDetector(*self.settings)
+                pre_roll = deque(maxlen=math.ceil(detector.start_seconds / 0.25))
                 process = subprocess.Popen([
                     "ffmpeg", "-nostdin", "-v", "error", "-rw_timeout", "5000000",
                     "-i", str(self.sessions.source), "-map", "0:a:0",
-                    "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1",
+                    "-ac", "2", "-ar", str(RATE), "-f", "s32le", "pipe:1",
                 ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
                 while not self.shutdown.is_set():
                     pcm = read_window(process.stdout, self.shutdown)
-                    if len(pcm) != WINDOW * 2:
+                    if len(pcm) != WINDOW_BYTES:
                         if not self.shutdown.is_set():
                             logger.warning("Automatic recording monitor disconnected; reconnecting")
                         break
                     with self.sessions.lock:
                         active = self.sessions.active
                         if active and active[1].poll() is not None:
-                            self.sessions.stop()
+                            result = self.sessions.stop()
+                            if active[0] == self.owned and result["exit_code"] != 0:
+                                logger.warning("Automatic recording encoder exited: %s", result)
                             active = None
                         if not active or active[0] != self.owned:
                             self.owned = None
+
+                        if active is None:
+                            pre_roll.append(pcm)
+                        else:
+                            pre_roll.clear()
                         action = detector.observe(level_db(pcm), self.owned is not None)
                         if action == "start" and active is None:
                             title = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                            self.sessions.start(SessionInput(title=f"Automatic {title}"))
+                            self.sessions.start_pcm(SessionInput(title=f"Automatic {title}"), RATE)
                             self.owned = self.sessions.active[0]
+                            for window in pre_roll:
+                                self.sessions.write_pcm(window)
+                            pre_roll.clear()
+                            logger.info("Automatic recording started: %s", self.owned)
                         elif action == "stop":
                             self.stop_owned()
+                            logger.info("Automatic recording stopped")
+                        elif self.owned is not None:
+                            self.sessions.write_pcm(pcm)
             except Exception:
                 # A failure in capture, decoding or session handling must not
                 # permanently terminate the background worker.
