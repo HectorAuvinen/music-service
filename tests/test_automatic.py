@@ -2,17 +2,17 @@ import math
 import os
 import unittest
 from array import array
-from threading import Event, RLock
+from threading import Event, RLock, Thread
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from music_service.automatic import AutomaticRecorder, SignalDetector, level_db, read_window, WINDOW
+from music_service.automatic import AutomaticRecorder, SignalDetector, level_db, read_window, WINDOW_BYTES
 
 
 class AutomaticRecordingTests(unittest.TestCase):
     def test_silence_and_signal(self):
         self.assertEqual(level_db(bytes(4000)), -math.inf)
-        self.assertAlmostEqual(level_db(array("h", [16384] * 2000).tobytes()), -6.0206, places=3)
+        self.assertAlmostEqual(level_db(array("i", [2**30] * 2000).tobytes()), -6.0206, places=3)
 
     def test_start_and_stop_delays(self):
         detector = SignalDetector()
@@ -50,13 +50,17 @@ class AutomaticRecordingTests(unittest.TestCase):
 
     def test_monitor_read_returns_full_window(self):
         reader, writer = os.pipe()
-        pcm = bytes(WINDOW * 2)
+        pcm = bytes(WINDOW_BYTES)
+        def write():
+            with os.fdopen(writer, "wb") as stream:
+                stream.write(pcm)
+
+        thread = Thread(target=write)
+        thread.start()
         with os.fdopen(reader, "rb") as stream:
-            try:
-                os.write(writer, pcm)
-                self.assertEqual(read_window(stream, Event()), pcm)
-            finally:
-                os.close(writer)
+            self.assertEqual(read_window(stream, Event()), pcm)
+        thread.join(timeout=2)
+        self.assertFalse(thread.is_alive())
 
     def test_monitor_read_honors_shutdown(self):
         reader, writer = os.pipe()
